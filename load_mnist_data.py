@@ -1,4 +1,3 @@
-import flwr as fl
 import torch
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader, random_split
@@ -7,12 +6,13 @@ import os
 
 NUM_CLIENTS = 10
 
+
 def load_datasets(num_clients: int):
     # Download and transform CIFAR-10 (train and test)
     transform = transforms.Compose(
         [
-            transforms.ToTensor(), # first, convert image to PyTorch tensor
-            transforms.Normalize((0.1307,), (0.3081,)) # normalize inputs
+            transforms.ToTensor(),  # first, convert image to PyTorch tensor
+            transforms.Normalize((0.1307,), (0.3081,)),  # normalize inputs
         ]
     )
     trainset = MNIST("./dataset", train=True, download=True, transform=transform)
@@ -36,9 +36,10 @@ def load_datasets(num_clients: int):
     testloader = DataLoader(testset, batch_size=32)
     return trainloaders, valloaders, testloader
 
+
 trainloaders, valloaders, testloader = load_datasets(NUM_CLIENTS)
-if not os.path.exists( "tensors" ):
-    os.mkdir( "tensors" )
-torch.save( trainloaders , "tensors/trainloaders.pt" )
-torch.save( valloaders , "tensors/valloaders.pt" )
-torch.save( testloader , "tensors/testloader.pt" )
+if not os.path.exists("tensors"):
+    os.mkdir("tensors")
+torch.save(trainloaders, "tensors/trainloaders.pt")
+torch.save(valloaders, "tensors/valloaders.pt")
+torch.save(testloader, "tensors/testloader.pt")

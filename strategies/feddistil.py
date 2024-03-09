@@ -1,5 +1,5 @@
-from typing import Callable , Union , Dict, List , Tuple , Optional
-from models import set_parameters , get_parameters , test
+from typing import Union, Dict, List, Tuple, Optional
+from models import set_parameters, get_parameters, test
 from models import LightNN
 from collections import defaultdict
 import numpy as np
@@ -10,8 +10,6 @@ from flwr.common import (
     EvaluateRes,
     FitIns,
     FitRes,
-    MetricsAggregationFn,
-    NDArrays,
     Parameters,
     Scalar,
     ndarrays_to_parameters,
@@ -24,7 +22,8 @@ from io import BytesIO
 import logging
 
 DEVICE = torch.device("cpu")
-valloaders = torch.load( "tensors/valloaders.pt" )
+valloaders = torch.load("tensors/valloaders.pt")
+
 
 class FedDistill(fl.server.strategy.Strategy):
     def __init__(
@@ -42,13 +41,15 @@ class FedDistill(fl.server.strategy.Strategy):
         self.min_evaluate_clients = min_evaluate_clients
         self.min_available_clients = min_available_clients
 
-        logging.info(f"\nFraction ratio / total clients: {self.fraction_fit} / {self.min_fit_clients}")
+        logging.info(
+            f"\nFraction ratio / total clients: {self.fraction_fit} / {self.min_fit_clients}"
+        )
         logging.info("Finished creating server and clients.")
 
-        self.num_classes = 10 # default value for mnist test
+        self.num_classes = 10  # default value for mnist test
         self.global_logits = [None for _ in range(self.num_classes)]
 
-        self.eval_gap = 1 # Rounds gap for evaluation
+        self.eval_gap = 1  # Rounds gap for evaluation
 
     def __repr__(self) -> str:
         return "FedDistill"
@@ -171,11 +172,14 @@ class FedDistill(fl.server.strategy.Strategy):
         net = LightNN().to(DEVICE)
         net.eval()
         valloader = valloaders[0]
-        np_params = [ np.load( BytesIO( parameters.tensors[i] ) ) for i in range( len( parameters.tensors ) ) ]
+        np_params = [
+            np.load(BytesIO(parameters.tensors[i]))
+            for i in range(len(parameters.tensors))
+        ]
         set_parameters(net, np_params)  # Update model with the latest parameters
         loss, accuracy = test(net, valloader, self.global_logits)
         logging.info(f"Server-side evaluation loss {loss} / accuracy {accuracy}")
-        return loss, {"accuracy": accuracy }
+        return loss, {"accuracy": accuracy}
 
     def num_fit_clients(self, num_available_clients: int) -> Tuple[int, int]:
         """Return sample size and required number of clients."""
@@ -186,6 +190,7 @@ class FedDistill(fl.server.strategy.Strategy):
         """Use a fraction of available clients for evaluation."""
         num_clients = int(num_available_clients * self.fraction_evaluate)
         return max(num_clients, self.min_evaluate_clients), self.min_available_clients
+
 
 def logit_aggregation(local_logits_list):
     agg_logits_label = defaultdict(list)

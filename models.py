@@ -1,5 +1,5 @@
 from collections import OrderedDict
-from typing import Dict, List
+from typing import List
 import torch.nn as nn
 import torch
 import numpy as np
@@ -8,6 +8,7 @@ import logging
 from collections import defaultdict
 
 DEVICE = torch.device("cpu")
+
 
 # Deeper neural network class to be used as teacher:
 class DeepNN(nn.Module):
@@ -26,10 +27,12 @@ class DeepNN(nn.Module):
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
         self.classifier = nn.Sequential(
-            nn.Linear(1568, 512),  # Adjust input size based on the output size of the last convolutional layer
+            nn.Linear(
+                1568, 512
+            ),  # Adjust input size based on the output size of the last convolutional layer
             nn.ReLU(),
             nn.Dropout(0.1),
-            nn.Linear(512, num_classes)
+            nn.Linear(512, num_classes),
         )
 
     def forward(self, x):
@@ -37,6 +40,7 @@ class DeepNN(nn.Module):
         x = torch.flatten(x, 1)
         x = self.classifier(x)
         return x
+
 
 # Lightweight neural network class to be used as student:
 class LightNN(nn.Module):
@@ -51,10 +55,12 @@ class LightNN(nn.Module):
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
         self.classifier = nn.Sequential(
-            nn.Linear(16 * 7 * 7, 256),  # Adjust input size based on the output size of the last convolutional layer
+            nn.Linear(
+                16 * 7 * 7, 256
+            ),  # Adjust input size based on the output size of the last convolutional layer
             nn.ReLU(),
             nn.Dropout(0.1),
-            nn.Linear(256, num_classes)
+            nn.Linear(256, num_classes),
         )
 
     def forward(self, x):
@@ -63,20 +69,23 @@ class LightNN(nn.Module):
         x = self.classifier(x)
         return x
 
+
 def get_parameters(net) -> List[np.ndarray]:
     return [val.cpu().numpy() for _, val in net.state_dict().items()]
+
 
 def set_parameters(net, parameters: List[np.ndarray]):
     params_dict = zip(net.state_dict().keys(), parameters)
     state_dict = OrderedDict({k: torch.Tensor(v) for k, v in params_dict})
     net.load_state_dict(state_dict, strict=True)
 
+
 def train(net, trainloader, global_logits, epochs: int):
     """Train the network on the training set."""
     criterion = torch.nn.CrossEntropyLoss()
-    optimizer = torch.optim.SGD(net.parameters(), lr=0.005) # SGD or Adam
+    optimizer = torch.optim.SGD(net.parameters(), lr=0.005)  # SGD or Adam
     loss_mse = torch.nn.MSELoss()
-    lamda = 1.0 #  Regularization weight
+    lamda = 1.0  #  Regularization weight
     net.train()
 
     max_local_epochs = epochs
@@ -85,7 +94,7 @@ def train(net, trainloader, global_logits, epochs: int):
     for epoch in range(max_local_epochs):
         correct, total, epoch_loss = 0, 0, 0.0
         for i, (images, labels) in enumerate(trainloader):
-            if type(images) == type([]):
+            if isinstance( images , list ):
                 images[0] = images[0].to(DEVICE)
             else:
                 images = images.to(DEVICE)
@@ -93,11 +102,14 @@ def train(net, trainloader, global_logits, epochs: int):
             output = net(images)
             loss = criterion(output, labels)
 
-            if global_logits != None:
+            if global_logits is not None:
                 logit_new = copy.deepcopy(output.detach())
                 for i, yy in enumerate(labels):
                     y_c = yy.item()
-                    if type(global_logits[y_c] != type([])) and global_logits[y_c] != None:
+                    if (
+                        type(global_logits[y_c] != type([]))
+                        and global_logits[y_c] is not None
+                    ):
                         logit_new[i, :] = global_logits[y_c].data
                 loss += loss_mse(logit_new, output) * lamda
 
@@ -119,29 +131,33 @@ def train(net, trainloader, global_logits, epochs: int):
 
     return logits
 
+
 def test(net, testloader, global_logits):
     """Evaluate the network on the entire test set."""
     criterion = torch.nn.CrossEntropyLoss()
     correct, total, loss = 0, 0, 0.0
-    losses, train_num = 0, 0
+    losses = 0
     loss_mse = torch.nn.MSELoss()
-    lamda = 1.0 #  Regularization weight
+    lamda = 1.0  #  Regularization weight
     net.eval()
     with torch.no_grad():
         for images, labels in testloader:
-            if type(images) == type([]):
-                    images[0] = images[0].to(DEVICE)
+            if isinstance( images , list ):
+                images[0] = images[0].to(DEVICE)
             else:
                 images = images.to(DEVICE)
             labels = labels.to(DEVICE)
             output = net(images)
             loss = criterion(output, labels)
 
-            if global_logits != None:
+            if global_logits is not None:
                 logit_new = copy.deepcopy(output.detach())
                 for i, yy in enumerate(labels):
                     y_c = yy.item()
-                    if type(global_logits[y_c]) != type([]) and global_logits[y_c] != None:
+                    if (
+                        not isinstance( global_logits[y_c] , list )
+                        and global_logits[y_c] is not None
+                    ):
                         logit_new[i, :] = global_logits[y_c].data
                 loss += loss_mse(logit_new, output) * lamda
 
@@ -154,6 +170,7 @@ def test(net, testloader, global_logits):
     accuracy = correct / total
 
     return loss, accuracy
+
 
 def agg_func(logits):
     """
