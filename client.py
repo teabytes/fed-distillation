@@ -1,5 +1,4 @@
 import copy
-import logging
 
 import flwr as fl
 import torch
@@ -34,14 +33,16 @@ class FlowerClient(fl.client.NumPyClient):
     def fit(self, parameters, config):
         if "global_logits" in config.keys():
             self.global_logits = copy.deepcopy(config["global_logits"])
-        logits , loss , acc = train(self.net, self.trainloader, self.global_logits, epochs=EPOCHS)
+        logits, loss, acc = train(
+            self.net, self.trainloader, self.global_logits, epochs=EPOCHS
+        )
 
         self.logits = agg_func(logits)
 
         return (
             get_parameters(self.net),
             len(self.trainloader),
-            {"cid": self.cid, "logits": self.logits , "loss": loss , "accuracy": acc },
+            {"cid": self.cid, "logits": self.logits, "loss": loss, "accuracy": acc},
         )
 
     def evaluate(self, parameters, config):

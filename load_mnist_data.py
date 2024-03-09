@@ -37,7 +37,9 @@ def load_datasets(num_clients: int):
     return trainloaders, valloaders, testloader
 
 
-trainloaders, valloaders, testloader = load_datasets( load_global_config().train.num_clients )
+trainloaders, valloaders, testloader = load_datasets(
+    load_global_config().train.num_clients
+)
 if not os.path.exists("tensors"):
     os.mkdir("tensors")
 torch.save(trainloaders, "tensors/trainloaders.pt")

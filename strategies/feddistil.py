@@ -1,13 +1,18 @@
-import logging
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple, Union
 
 import flwr as fl
-import numpy as np
 import torch
-from flwr.common import (EvaluateIns, EvaluateRes, FitIns, FitRes, Parameters,
-                         Scalar, ndarrays_to_parameters,
-                         parameters_to_ndarrays)
+from flwr.common import (
+    EvaluateIns,
+    EvaluateRes,
+    FitIns,
+    FitRes,
+    Parameters,
+    Scalar,
+    ndarrays_to_parameters,
+    parameters_to_ndarrays,
+)
 from flwr.server.client_manager import ClientManager
 from flwr.server.client_proxy import ClientProxy
 from flwr.server.strategy.aggregate import aggregate, weighted_loss_avg
@@ -19,6 +24,7 @@ config = load_global_config()
 NUM_CLASSES = config.train.num_classes
 DEVICE = config.train.device
 valloaders = torch.load("tensors/valloaders.pt")
+
 
 class FedDistill(fl.server.strategy.Strategy):
     def __init__(
@@ -111,7 +117,10 @@ class FedDistill(fl.server.strategy.Strategy):
                 for _, fit_res in results
             ]
         )
-        return parameters_aggregated, { "accuracy": acc_aggregated , "loss": loss_aggregated }
+        return parameters_aggregated, {
+            "accuracy": acc_aggregated,
+            "loss": loss_aggregated,
+        }
 
     def receive_logits(self, clients):
         self.uploaded_ids = []
@@ -163,7 +172,7 @@ class FedDistill(fl.server.strategy.Strategy):
                 for _, evaluate_res in results
             ]
         )
-        return loss_aggregated, { "accuracy": metrics_aggregated }
+        return loss_aggregated, {"accuracy": metrics_aggregated}
 
     def evaluate(
         self, server_round: int, parameters: Parameters
@@ -172,7 +181,7 @@ class FedDistill(fl.server.strategy.Strategy):
 
         print(f"\n-------------Round number: {server_round}-------------")
         print("\nEvaluate personalized models")
-        
+
         net = DeepNN().to(DEVICE)
         net.eval()
         valloader = valloaders[0]

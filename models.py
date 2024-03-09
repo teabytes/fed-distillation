@@ -1,6 +1,5 @@
 import copy
-import logging
-from collections import OrderedDict, defaultdict
+from collections import defaultdict
 from typing import List
 
 import numpy as np
@@ -13,6 +12,7 @@ config = load_global_config()
 DEVICE = config.train.device
 NUM_CLASSES = config.train.num_classes
 LAMBDA = config.train.lambda_
+
 
 # Deeper neural network class to be used as teacher:
 class DeepNN(nn.Module):
@@ -83,7 +83,6 @@ def get_parameters(net) -> List[np.ndarray]:
 
 
 def train(net, trainloader, global_logits, epochs: int):
-
     criterion = torch.nn.CrossEntropyLoss()
     optimizer = torch.optim.SGD(net.parameters(), lr=0.005)
     loss_mse = torch.nn.MSELoss()
@@ -95,7 +94,7 @@ def train(net, trainloader, global_logits, epochs: int):
     for epoch in range(max_local_epochs):
         correct, total, epoch_loss = 0, 0, 0.0
         for i, (images, labels) in enumerate(trainloader):
-            if isinstance( images , list ):
+            if isinstance(images, list):
                 images[0] = images[0].to(DEVICE)
             else:
                 images = images.to(DEVICE)
@@ -129,20 +128,20 @@ def train(net, trainloader, global_logits, epochs: int):
     epoch_loss /= len(trainloader.dataset)
     epoch_acc = correct / total
 
-    return logits , epoch_loss , epoch_acc
+    return logits, epoch_loss, epoch_acc
 
 
 def test(net, testloader, global_logits):
     """Evaluate the network on the entire test set."""
     criterion = torch.nn.CrossEntropyLoss()
-    correct, loss = 0 , 0.0
+    correct, loss = 0, 0.0
     total = 0
     losses = 0
     loss_mse = torch.nn.MSELoss()
     net.eval()
     with torch.no_grad():
         for images, labels in testloader:
-            if isinstance( images , list ):
+            if isinstance(images, list):
                 images[0] = images[0].to(DEVICE)
             else:
                 images = images.to(DEVICE)
@@ -155,7 +154,7 @@ def test(net, testloader, global_logits):
                 for i, yy in enumerate(labels):
                     y_c = yy.item()
                     if (
-                        not isinstance( global_logits[y_c] , list )
+                        not isinstance(global_logits[y_c], list)
                         and global_logits[y_c] is not None
                     ):
                         logit_new[i, :] = global_logits[y_c].data
