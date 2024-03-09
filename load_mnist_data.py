@@ -1,10 +1,11 @@
+import os
+
 import torch
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader, random_split
 from torchvision.datasets import MNIST
-import os
 
-NUM_CLIENTS = 10
+from config import load_global_config
 
 
 def load_datasets(num_clients: int):
@@ -12,7 +13,6 @@ def load_datasets(num_clients: int):
     transform = transforms.Compose(
         [
             transforms.ToTensor(),  # first, convert image to PyTorch tensor
-            transforms.Normalize((0.1307,), (0.3081,)),  # normalize inputs
         ]
     )
     trainset = MNIST("./dataset", train=True, download=True, transform=transform)
@@ -37,7 +37,7 @@ def load_datasets(num_clients: int):
     return trainloaders, valloaders, testloader
 
 
-trainloaders, valloaders, testloader = load_datasets(NUM_CLIENTS)
+trainloaders, valloaders, testloader = load_datasets( load_global_config().train.num_clients )
 if not os.path.exists("tensors"):
     os.mkdir("tensors")
 torch.save(trainloaders, "tensors/trainloaders.pt")

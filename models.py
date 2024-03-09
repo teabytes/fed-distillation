@@ -1,18 +1,22 @@
-from collections import OrderedDict
-from typing import List
-import torch.nn as nn
-import torch
-import numpy as np
 import copy
 import logging
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from typing import List
 
-DEVICE = torch.device("cpu")
+import numpy as np
+import torch
+import torch.nn as nn
 
+from config import load_global_config
+
+config = load_global_config()
+DEVICE = config.train.device
+NUM_CLASSES = config.train.num_classes
+LAMBDA = config.train.lambda_
 
 # Deeper neural network class to be used as teacher:
 class DeepNN(nn.Module):
-    def __init__(self, num_classes):
+    def __init__(self):
         super(DeepNN, self).__init__()
         self.features = nn.Sequential(
             nn.Conv2d(1, 128, kernel_size=3, padding=1),  # Change input channels to 1
@@ -32,7 +36,7 @@ class DeepNN(nn.Module):
             ),  # Adjust input size based on the output size of the last convolutional layer
             nn.ReLU(),
             nn.Dropout(0.1),
-            nn.Linear(512, num_classes),
+            nn.Linear(512, NUM_CLASSES),
         )
 
     def forward(self, x):
@@ -44,23 +48,27 @@ class DeepNN(nn.Module):
 
 # Lightweight neural network class to be used as student:
 class LightNN(nn.Module):
-    def __init__(self, num_classes=10):
+    def __init__(self):
         super(LightNN, self).__init__()
         self.features = nn.Sequential(
-            nn.Conv2d(1, 16, kernel_size=3, padding=1),  # Change input channels to 1
-            nn.ReLU(),
-            nn.MaxPool2d(kernel_size=2, stride=2),
+            nn.Conv2d(1, 16, kernel_size=3, padding=1),
+            nn.LeakyReLU(),
             nn.Conv2d(16, 16, kernel_size=3, padding=1),
-            nn.ReLU(),
+            nn.LeakyReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+            nn.Conv2d(16, 32, kernel_size=3, padding=1),
+            nn.LeakyReLU(),
+            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            nn.LeakyReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
         self.classifier = nn.Sequential(
             nn.Linear(
-                16 * 7 * 7, 256
+                1568, 256
             ),  # Adjust input size based on the output size of the last convolutional layer
             nn.ReLU(),
             nn.Dropout(0.1),
-            nn.Linear(256, num_classes),
+            nn.Linear(256, NUM_CLASSES),
         )
 
     def forward(self, x):
@@ -74,18 +82,11 @@ def get_parameters(net) -> List[np.ndarray]:
     return [val.cpu().numpy() for _, val in net.state_dict().items()]
 
 
-def set_parameters(net, parameters: List[np.ndarray]):
-    params_dict = zip(net.state_dict().keys(), parameters)
-    state_dict = OrderedDict({k: torch.Tensor(v) for k, v in params_dict})
-    net.load_state_dict(state_dict, strict=True)
-
-
 def train(net, trainloader, global_logits, epochs: int):
-    """Train the network on the training set."""
+
     criterion = torch.nn.CrossEntropyLoss()
-    optimizer = torch.optim.SGD(net.parameters(), lr=0.005)  # SGD or Adam
+    optimizer = torch.optim.SGD(net.parameters(), lr=0.005)
     loss_mse = torch.nn.MSELoss()
-    lamda = 1.0  #  Regularization weight
     net.train()
 
     max_local_epochs = epochs
@@ -111,7 +112,7 @@ def train(net, trainloader, global_logits, epochs: int):
                         and global_logits[y_c] is not None
                     ):
                         logit_new[i, :] = global_logits[y_c].data
-                loss += loss_mse(logit_new, output) * lamda
+                loss += loss_mse(logit_new, output) * LAMBDA
 
             for i, yy in enumerate(labels):
                 y_c = yy.item()
@@ -124,21 +125,20 @@ def train(net, trainloader, global_logits, epochs: int):
         # Metrics
         epoch_loss += loss
         total += labels.size(0)
-        correct += (torch.argmax(output.data, 1)[1] == labels).sum().item()
+        correct += (torch.argmax(output.data, 1) == labels).sum().item()
     epoch_loss /= len(trainloader.dataset)
     epoch_acc = correct / total
-    logging.info(f"Epoch {epoch+1}: train loss {epoch_loss}, accuracy {epoch_acc}")
 
-    return logits
+    return logits , epoch_loss , epoch_acc
 
 
 def test(net, testloader, global_logits):
     """Evaluate the network on the entire test set."""
     criterion = torch.nn.CrossEntropyLoss()
-    correct, total, loss = 0, 0, 0.0
+    correct, loss = 0 , 0.0
+    total = 0
     losses = 0
     loss_mse = torch.nn.MSELoss()
-    lamda = 1.0  #  Regularization weight
     net.eval()
     with torch.no_grad():
         for images, labels in testloader:
@@ -159,15 +159,14 @@ def test(net, testloader, global_logits):
                         and global_logits[y_c] is not None
                     ):
                         logit_new[i, :] = global_logits[y_c].data
-                loss += loss_mse(logit_new, output) * lamda
+                loss += loss_mse(logit_new, output) * LAMBDA
 
             total += labels.shape[0]
             losses += loss.item() * labels.shape[0]
-
-            correct += (torch.argmax(output.data, 1)[1] == labels).sum().item()
+            correct += (torch.argmax(output.data, 1) == labels).sum().item()
 
     loss = losses / len(testloader.dataset)
-    accuracy = correct / total
+    accuracy = correct / len(testloader.dataset)
 
     return loss, accuracy
 
@@ -179,7 +178,7 @@ def agg_func(logits):
 
     for [label, logit_list] in logits.items():
         if len(logit_list) > 1:
-            logit = 0 * logit_list[0].data
+            logit = 0
             for i in logit_list:
                 logit += i.data
             logits[label] = logit / len(logit_list)

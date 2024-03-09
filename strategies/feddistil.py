@@ -1,29 +1,24 @@
-from typing import Union, Dict, List, Tuple, Optional
-from models import set_parameters, get_parameters, test
-from models import LightNN
+import logging
 from collections import defaultdict
-import numpy as np
+from typing import Dict, List, Optional, Tuple, Union
+
 import flwr as fl
+import numpy as np
 import torch
-from flwr.common import (
-    EvaluateIns,
-    EvaluateRes,
-    FitIns,
-    FitRes,
-    Parameters,
-    Scalar,
-    ndarrays_to_parameters,
-    parameters_to_ndarrays,
-)
+from flwr.common import (EvaluateIns, EvaluateRes, FitIns, FitRes, Parameters,
+                         Scalar, ndarrays_to_parameters,
+                         parameters_to_ndarrays)
 from flwr.server.client_manager import ClientManager
 from flwr.server.client_proxy import ClientProxy
 from flwr.server.strategy.aggregate import aggregate, weighted_loss_avg
-from io import BytesIO
-import logging
 
-DEVICE = torch.device("cpu")
+from config import load_global_config
+from models import DeepNN, test
+
+config = load_global_config()
+NUM_CLASSES = config.train.num_classes
+DEVICE = config.train.device
 valloaders = torch.load("tensors/valloaders.pt")
-
 
 class FedDistill(fl.server.strategy.Strategy):
     def __init__(
@@ -41,12 +36,12 @@ class FedDistill(fl.server.strategy.Strategy):
         self.min_evaluate_clients = min_evaluate_clients
         self.min_available_clients = min_available_clients
 
-        logging.info(
+        print(
             f"\nFraction ratio / total clients: {self.fraction_fit} / {self.min_fit_clients}"
         )
-        logging.info("Finished creating server and clients.")
+        print("Finished creating server and clients.")
 
-        self.num_classes = 10  # default value for mnist test
+        self.num_classes = NUM_CLASSES
         self.global_logits = [None for _ in range(self.num_classes)]
 
         self.eval_gap = 1  # Rounds gap for evaluation
@@ -57,10 +52,7 @@ class FedDistill(fl.server.strategy.Strategy):
     def initialize_parameters(
         self, client_manager: ClientManager
     ) -> Optional[Parameters]:
-        """Initialize global model parameters."""
-        net = LightNN()
-        ndarrays = get_parameters(net)
-        return fl.common.ndarrays_to_parameters(ndarrays)
+        pass
 
     def configure_fit(
         self, server_round: int, parameters: Parameters, client_manager: ClientManager
@@ -107,15 +99,24 @@ class FedDistill(fl.server.strategy.Strategy):
             for _, fit_res in results
         ]
         parameters_aggregated = ndarrays_to_parameters(aggregate(weights_results))
-        metrics_aggregated = {}
-        return parameters_aggregated, metrics_aggregated
+        acc_aggregated = weighted_loss_avg(
+            [
+                (fit_res.num_examples, fit_res.metrics["accuracy"])
+                for _, fit_res in results
+            ]
+        )
+        loss_aggregated = weighted_loss_avg(
+            [
+                (fit_res.num_examples, fit_res.metrics["accuracy"])
+                for _, fit_res in results
+            ]
+        )
+        return parameters_aggregated, { "accuracy": acc_aggregated , "loss": loss_aggregated }
 
     def receive_logits(self, clients):
         self.uploaded_ids = []
         self.uploaded_logits = []
-        logging.info(clients, type(clients))
         for client in clients:
-            logging.info(client, type(client))
             self.uploaded_ids.append(client.metrics["cid"])
             self.uploaded_logits.append(client.metrics["logits"])
 
@@ -156,29 +157,27 @@ class FedDistill(fl.server.strategy.Strategy):
                 for _, evaluate_res in results
             ]
         )
-        metrics_aggregated = {}
-        return loss_aggregated, metrics_aggregated
+        metrics_aggregated = weighted_loss_avg(
+            [
+                (evaluate_res.num_examples, evaluate_res.metrics["accuracy"])
+                for _, evaluate_res in results
+            ]
+        )
+        return loss_aggregated, { "accuracy": metrics_aggregated }
 
     def evaluate(
         self, server_round: int, parameters: Parameters
     ) -> Optional[Tuple[float, Dict[str, Scalar]]]:
         """Evaluate global model parameters using an evaluation function."""
 
-        logging.info(f"\n-------------Round number: {server_round}-------------")
-        logging.info("\nEvaluate personalized models")
-
-        # Reference:
-        # https://stackoverflow.com/questions/53376786/convert-byte-array-back-to-numpy-array
-        net = LightNN().to(DEVICE)
+        print(f"\n-------------Round number: {server_round}-------------")
+        print("\nEvaluate personalized models")
+        
+        net = DeepNN().to(DEVICE)
         net.eval()
         valloader = valloaders[0]
-        np_params = [
-            np.load(BytesIO(parameters.tensors[i]))
-            for i in range(len(parameters.tensors))
-        ]
-        set_parameters(net, np_params)  # Update model with the latest parameters
         loss, accuracy = test(net, valloader, self.global_logits)
-        logging.info(f"Server-side evaluation loss {loss} / accuracy {accuracy}")
+        # TODO: Remove server-side evaluation
         return loss, {"accuracy": accuracy}
 
     def num_fit_clients(self, num_available_clients: int) -> Tuple[int, int]:
