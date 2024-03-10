@@ -1,6 +1,6 @@
 import copy
 from collections import defaultdict
-from typing import List
+from typing import List, OrderedDict
 
 import numpy as np
 import torch
@@ -14,65 +14,27 @@ NUM_CLASSES = config.train.num_classes
 LAMBDA = config.train.lambda_
 
 
-# Deeper neural network class to be used as teacher:
-class DeepNN(nn.Module):
+class ClientNN(nn.Module):
     def __init__(self):
-        super(DeepNN, self).__init__()
-        self.features = nn.Sequential(
-            nn.Conv2d(1, 128, kernel_size=3, padding=1),  # Change input channels to 1
-            nn.ReLU(),
-            nn.Conv2d(128, 64, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(kernel_size=2, stride=2),
-            nn.Conv2d(64, 64, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.Conv2d(64, 32, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(kernel_size=2, stride=2),
-        )
-        self.classifier = nn.Sequential(
-            nn.Linear(
-                1568, 512
-            ),  # Adjust input size based on the output size of the last convolutional layer
-            nn.ReLU(),
-            nn.Dropout(0.1),
-            nn.Linear(512, NUM_CLASSES),
-        )
-
-    def forward(self, x):
-        x = self.features(x)
-        x = torch.flatten(x, 1)
-        x = self.classifier(x)
-        return x
-
-
-# Lightweight neural network class to be used as student:
-class LightNN(nn.Module):
-    def __init__(self):
-        super(LightNN, self).__init__()
+        super(ClientNN, self).__init__()
         self.features = nn.Sequential(
             nn.Conv2d(1, 16, kernel_size=3, padding=1),
-            nn.LeakyReLU(),
-            nn.Conv2d(16, 16, kernel_size=3, padding=1),
             nn.LeakyReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
             nn.Conv2d(16, 32, kernel_size=3, padding=1),
             nn.LeakyReLU(),
-            nn.Conv2d(32, 32, kernel_size=3, padding=1),
-            nn.LeakyReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
         self.classifier = nn.Sequential(
             nn.Linear(
-                1568, 256
+                784, 64
             ),  # Adjust input size based on the output size of the last convolutional layer
             nn.ReLU(),
-            nn.Dropout(0.1),
-            nn.Linear(256, NUM_CLASSES),
+            nn.Linear(64, NUM_CLASSES),
         )
 
     def forward(self, x):
-        x = self.features(x)
+        # x = self.features(x)
         x = torch.flatten(x, 1)
         x = self.classifier(x)
         return x
@@ -84,7 +46,7 @@ def get_parameters(net) -> List[np.ndarray]:
 
 def train(net, trainloader, global_logits, epochs: int):
     criterion = torch.nn.CrossEntropyLoss()
-    optimizer = torch.optim.SGD(net.parameters(), lr=0.005)
+    optimizer = torch.optim.Adam(net.parameters(), lr=0.001)
     loss_mse = torch.nn.MSELoss()
     net.train()
 
@@ -100,7 +62,7 @@ def train(net, trainloader, global_logits, epochs: int):
                 images = images.to(DEVICE)
             labels = labels.to(DEVICE)
             output = net(images)
-            loss = criterion(output, labels)
+            loss = criterion(output, labels) * (1 - LAMBDA)
 
             if global_logits is not None:
                 logit_new = copy.deepcopy(output.detach())
@@ -121,14 +83,19 @@ def train(net, trainloader, global_logits, epochs: int):
             loss.backward()
             optimizer.step()
 
-        # Metrics
         epoch_loss += loss
         total += labels.size(0)
         correct += (torch.argmax(output.data, 1) == labels).sum().item()
-    epoch_loss /= len(trainloader.dataset)
+    epoch_loss /= len(trainloader)
     epoch_acc = correct / total
 
     return logits, epoch_loss, epoch_acc
+
+
+def set_parameters(net, parameters: List[np.ndarray]):
+    params_dict = zip(net.state_dict().keys(), parameters)
+    state_dict = OrderedDict({k: torch.Tensor(v) for k, v in params_dict})
+    net.load_state_dict(state_dict, strict=True)
 
 
 def test(net, testloader, global_logits):
@@ -147,7 +114,7 @@ def test(net, testloader, global_logits):
                 images = images.to(DEVICE)
             labels = labels.to(DEVICE)
             output = net(images)
-            loss = criterion(output, labels)
+            loss = criterion(output, labels) * (1 - LAMBDA)
 
             if global_logits is not None:
                 logit_new = copy.deepcopy(output.detach())
@@ -160,21 +127,16 @@ def test(net, testloader, global_logits):
                         logit_new[i, :] = global_logits[y_c].data
                 loss += loss_mse(logit_new, output) * LAMBDA
 
-            total += labels.shape[0]
-            losses += loss.item() * labels.shape[0]
+            total += labels.size(0)
+            losses += loss.item()
             correct += (torch.argmax(output.data, 1) == labels).sum().item()
 
-    loss = losses / len(testloader.dataset)
-    accuracy = correct / len(testloader.dataset)
-
+    loss = losses / len(testloader)
+    accuracy = correct / total
     return loss, accuracy
 
 
 def agg_func(logits):
-    """
-    Returns the average of the weights.
-    """
-
     for [label, logit_list] in logits.items():
         if len(logit_list) > 1:
             logit = 0

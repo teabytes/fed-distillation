@@ -3,22 +3,15 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import flwr as fl
 import torch
-from flwr.common import (
-    EvaluateIns,
-    EvaluateRes,
-    FitIns,
-    FitRes,
-    Parameters,
-    Scalar,
-    ndarrays_to_parameters,
-    parameters_to_ndarrays,
-)
+from flwr.common import (EvaluateIns, EvaluateRes, FitIns, FitRes, Parameters,
+                         Scalar, ndarrays_to_parameters,
+                         parameters_to_ndarrays)
 from flwr.server.client_manager import ClientManager
 from flwr.server.client_proxy import ClientProxy
 from flwr.server.strategy.aggregate import aggregate, weighted_loss_avg
 
 from config import load_global_config
-from models import DeepNN, test
+from models import ClientNN, test
 
 config = load_global_config()
 NUM_CLASSES = config.train.num_classes
@@ -98,6 +91,9 @@ class FedDistill(fl.server.strategy.Strategy):
 
         metrics = [metrics for _, metrics in results]
         self.receive_logits(metrics)
+
+        # Aggregate logits received from all clients
+        # and assign it to global_logits
         self.global_logits = logit_aggregation(self.uploaded_logits)
 
         weights_results = [
@@ -105,6 +101,8 @@ class FedDistill(fl.server.strategy.Strategy):
             for _, fit_res in results
         ]
         parameters_aggregated = ndarrays_to_parameters(aggregate(weights_results))
+
+        # Aggregate training accuracy and loss metrics
         acc_aggregated = weighted_loss_avg(
             [
                 (fit_res.num_examples, fit_res.metrics["accuracy"])
@@ -121,6 +119,31 @@ class FedDistill(fl.server.strategy.Strategy):
             "accuracy": acc_aggregated,
             "loss": loss_aggregated,
         }
+
+    def aggregate_evaluate(
+        self,
+        server_round: int,
+        results: List[Tuple[ClientProxy, EvaluateRes]],
+        failures: List[Union[Tuple[ClientProxy, EvaluateRes], BaseException]],
+    ) -> Tuple[Optional[float], Dict[str, Scalar]]:
+        """Aggregate evaluation losses using weighted average."""
+
+        if not results:
+            return None, {}
+
+        loss_aggregated = weighted_loss_avg(
+            [
+                (evaluate_res.num_examples, evaluate_res.loss)
+                for _, evaluate_res in results
+            ]
+        )
+        metrics_aggregated = weighted_loss_avg(
+            [
+                (evaluate_res.num_examples, evaluate_res.metrics["accuracy"])
+                for _, evaluate_res in results
+            ]
+        )
+        return loss_aggregated, {"accuracy": metrics_aggregated}
 
     def receive_logits(self, clients):
         self.uploaded_ids = []
@@ -149,31 +172,6 @@ class FedDistill(fl.server.strategy.Strategy):
         # Return client/config pairs
         return [(client, evaluate_ins) for client in clients]
 
-    def aggregate_evaluate(
-        self,
-        server_round: int,
-        results: List[Tuple[ClientProxy, EvaluateRes]],
-        failures: List[Union[Tuple[ClientProxy, EvaluateRes], BaseException]],
-    ) -> Tuple[Optional[float], Dict[str, Scalar]]:
-        """Aggregate evaluation losses using weighted average."""
-
-        if not results:
-            return None, {}
-
-        loss_aggregated = weighted_loss_avg(
-            [
-                (evaluate_res.num_examples, evaluate_res.loss)
-                for _, evaluate_res in results
-            ]
-        )
-        metrics_aggregated = weighted_loss_avg(
-            [
-                (evaluate_res.num_examples, evaluate_res.metrics["accuracy"])
-                for _, evaluate_res in results
-            ]
-        )
-        return loss_aggregated, {"accuracy": metrics_aggregated}
-
     def evaluate(
         self, server_round: int, parameters: Parameters
     ) -> Optional[Tuple[float, Dict[str, Scalar]]]:
@@ -182,7 +180,7 @@ class FedDistill(fl.server.strategy.Strategy):
         print(f"\n-------------Round number: {server_round}-------------")
         print("\nEvaluate personalized models")
 
-        net = DeepNN().to(DEVICE)
+        net = ClientNN().to(DEVICE)
         net.eval()
         valloader = valloaders[0]
         loss, accuracy = test(net, valloader, self.global_logits)

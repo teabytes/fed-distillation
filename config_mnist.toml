@@ -1,8 +1,8 @@
 [train]
 # Run load_mnist_data.py after changing num_clients
 num_clients = 10
-num_rounds = 2
-num_client_epochs = 10
+num_rounds = 10
+num_client_epochs = 5
 num_classes = 10
 device = "cpu"
 lambda_ = 0.25
