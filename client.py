@@ -48,7 +48,7 @@ class FlowerClient(fl.client.NumPyClient):
     def evaluate(self, parameters, config):
         set_parameters(self.net, parameters)
         loss, accuracy = test(self.net, self.valloader, self.global_logits)
-        return float(loss), len(self.valloader), {"accuracy": float(accuracy)}
+        return float(loss), len(self.valloader.dataset), {"accuracy": float(accuracy) , "cid": self.cid }
 
 
 def client_fn(cid) -> fl.client.Client:

@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import flwr as fl
 import numpy as np
 import torch
+import pprint
 from flwr.common import (EvaluateIns, EvaluateRes, FitIns, FitRes, Parameters,
                          Scalar, ndarrays_to_parameters,
                          parameters_to_ndarrays)
@@ -145,6 +146,11 @@ class FedDistill(fl.server.strategy.Strategy):
                 for _, evaluate_res in results
             ]
         )
+
+        pprint.pprint([
+                (evaluate_res.metrics["cid"], evaluate_res.loss, evaluate_res.metrics["accuracy"])
+                for _, evaluate_res in results
+            ])
         return loss_aggregated, {"accuracy": metrics_aggregated}
 
     def receive_logits(self, clients):
