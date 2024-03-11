@@ -1,7 +1,9 @@
 from collections import defaultdict
+from io import BytesIO
 from typing import Dict, List, Optional, Tuple, Union
 
 import flwr as fl
+import numpy as np
 import torch
 from flwr.common import (EvaluateIns, EvaluateRes, FitIns, FitRes, Parameters,
                          Scalar, ndarrays_to_parameters,
@@ -11,7 +13,7 @@ from flwr.server.client_proxy import ClientProxy
 from flwr.server.strategy.aggregate import aggregate, weighted_loss_avg
 
 from config import load_global_config
-from models import ClientNN, test
+from models import ClientNN, set_parameters, test
 
 config = load_global_config()
 NUM_CLASSES = config.train.num_classes
@@ -180,11 +182,17 @@ class FedDistill(fl.server.strategy.Strategy):
         print(f"\n-------------Round number: {server_round}-------------")
         print("\nEvaluate personalized models")
 
+        # Reference:
+        # https://stackoverflow.com/questions/53376786/convert-byte-array-back-to-numpy-array
         net = ClientNN().to(DEVICE)
+        np_params = [
+            np.load(BytesIO(parameters.tensors[i]))
+            for i in range(len(parameters.tensors))
+        ]
+        set_parameters(net, np_params)
         net.eval()
         valloader = valloaders[0]
         loss, accuracy = test(net, valloader, self.global_logits)
-        # TODO: Remove server-side evaluation
         return loss, {"accuracy": accuracy}
 
     def num_fit_clients(self, num_available_clients: int) -> Tuple[int, int]:

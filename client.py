@@ -4,8 +4,7 @@ import flwr as fl
 import torch
 
 from config import load_global_config
-from models import (ClientNN, agg_func, get_parameters, set_parameters, test,
-                    train)
+from models import ClientNN, agg_func, get_parameters, set_parameters, test, train
 
 config = load_global_config()
 DEVICE = config.train.device
