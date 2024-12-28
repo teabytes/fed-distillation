@@ -3,11 +3,16 @@ import os
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader
+import argparse
 
-from config import load_global_config
 
-NUM_CLIENTS = load_global_config().train.num_clients
+def parse_args():
+    parser = argparse.ArgumentParser("Specify the number of clients")
+    parser.add_argument("--num_clients", type = int , required = True, help = "Number of clients.")
+    return parser.parse_args()
 
+args  = parse_args()
+NUM_CLIENTS = args.num_clients
 
 def load_datasets(data_dir: str):
     if not os.path.isdir(data_dir):
