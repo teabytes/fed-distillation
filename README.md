@@ -20,3 +20,5 @@ $> python3 run_feddistil_strategy.py
 * `run_default_strategy.py`: Starts simulation with Flower's default aggregation strategy
 * `run_feddistil_strategy.py`: Starts simulation with own custom-built strategy for federated distillation
 * `strategies/feddistil.py`: Federated distillation strategy for Flower
+
+## Hello
