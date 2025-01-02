@@ -1,11 +1,9 @@
 import os
-
+import argparse
 import torch
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader, random_split
 from torchvision.datasets import MNIST
-
-from config import load_global_config
 
 
 def load_datasets(num_clients: int):
@@ -36,9 +34,16 @@ def load_datasets(num_clients: int):
     testloader = DataLoader(testset, batch_size=32)
     return trainloaders, valloaders, testloader
 
+def parse_args():
+    parser = argparse.ArgumentParser("Specify the number of clients")
+    parser.add_argument("--num_clients", type = int , required = True, help = "Number of clients.")
+    return parser.parse_args()
+
+args  = parse_args()
+NUM_CLIENTS = args.num_clients
 
 trainloaders, valloaders, testloader = load_datasets(
-    load_global_config().train.num_clients
+    NUM_CLIENTS
 )
 if not os.path.exists("tensors"):
     os.mkdir("tensors")

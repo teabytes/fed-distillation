@@ -13,12 +13,21 @@ from flwr.server.client_manager import ClientManager
 from flwr.server.client_proxy import ClientProxy
 from flwr.server.strategy.aggregate import aggregate, weighted_loss_avg
 
-from config import load_global_config
-from models import ClientNN, set_parameters, test
 
-config = load_global_config()
-NUM_CLASSES = config.train.num_classes
-DEVICE = config.train.device
+from models import ClientNN, set_parameters, test
+import argparse
+
+def parse_args():
+    parser = argparse.ArgumentParser("Train a model with specified configurations.")
+    parser.add_argument("--num_classes", type = int , required = True, help = "Number of classes.")
+    parser.add_argument("--device", type = str , required = True, help = "Device to run the model on.")
+    return parser.parse_args()
+
+args  = parse_args()
+
+NUM_CLASSES = args.num_classes
+DEVICE = args.device
+
 valloaders = torch.load("tensors/valloaders.pt")
 
 

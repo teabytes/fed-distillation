@@ -2,13 +2,19 @@ import copy
 
 import flwr as fl
 import torch
-
-from config import load_global_config
+import argparse
 from models import ClientNN, agg_func, get_parameters, set_parameters, test, train
 
-config = load_global_config()
-DEVICE = config.train.device
-EPOCHS = config.train.num_client_epochs
+
+def parse_args():
+    parser = argparse.ArgumentParser("Client with specified configurations.")
+    parser.add_argument("--device", type = str , required = True, help = "Device to run the model on.")
+    parser.add_argument("--num_client_epochs", type=int, required=True, help="Number of Epochs.")
+    return parser.parse_args()
+
+args  = parse_args()
+DEVICE = args.device
+EPOCHS = args.num_client_epochs
 
 trainloaders = torch.load("tensors/trainloaders.pt")
 valloaders = torch.load("tensors/valloaders.pt")

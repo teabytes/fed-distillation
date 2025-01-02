@@ -5,14 +5,22 @@ from typing import List, OrderedDict
 import numpy as np
 import torch
 import torch.nn as nn
+import argparse
 
-from config import load_global_config
 
-config = load_global_config()
-DEVICE = config.train.device
-NUM_CLASSES = config.train.num_classes
-LAMBDA = config.train.lambda_
+def parse_args():
+    parser = argparse.ArgumentParser("Train a model with specified configurations.")
+    parser.add_argument("--device", type=str, required=True, help="Device to run the model on.")
+    parser.add_argument("--num_classes", type = int , required = True, help = "Number of classes.")
+    parser.add_argument("--lambda_", type = float, required = True, help = "Lambda parameter.")
 
+    return parser.parse_args()
+
+args  = parse_args()
+
+NUM_CLASSES = args.num_classes
+DEVICE = args.device
+LAMBDA = args.lambda_
 
 class ClientNN(nn.Module):
     def __init__(self):
